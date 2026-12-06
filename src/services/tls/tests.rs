@@ -296,29 +296,9 @@ async fn test_zero_port() {
 
 #[tokio::test]
 async fn test_timeout() {
-    use crate::prelude::*;
-
-    let _ = test_setup().await.expect("Failed to set up test");
-
-    let service_def = serde_json::json! {{
-        "name": "test",
-        "cron_schedule": "0 0 * * *",
-        "port": 12345,
-        "timeout" : Some(0),
-    }};
-
-    let service: TlsService = serde_json::from_value(service_def).expect("Failed to parse service");
-    let bad_hostname = "192.0.2.1".to_string();
-    let host = entities::host::Model {
-        name: bad_hostname.clone(),
-        check: crate::host::HostCheck::None,
-        id: Uuid::new_v4(),
-        hostname: bad_hostname,
-        config: json!({}),
-    };
-    let result = service.run(&host, &CheckExecutionContext::default()).await;
-    dbg!(&result);
-    assert!(result.is_err());
+    let result =
+        super::connect_with_timeout(std::time::Duration::ZERO, std::future::pending()).await;
+    assert!(matches!(result, Err(crate::errors::MaremmaError::Timeout)));
 }
 
 #[tokio::test]

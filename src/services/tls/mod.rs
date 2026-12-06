@@ -4,7 +4,9 @@
 mod tests;
 pub(crate) mod verifier;
 
+use std::future::Future;
 use std::num::NonZeroU16;
+use std::time::Duration;
 
 use schemars::JsonSchema;
 use verifier::TlsCertVerifier;
@@ -69,6 +71,15 @@ impl ConfigOverlay for TlsService {
     }
 }
 
+async fn connect_with_timeout(
+    duration: Duration,
+    connect: impl Future<Output = std::io::Result<TcpStream>>,
+) -> Result<std::io::Result<TcpStream>, MaremmaError> {
+    tokio::time::timeout(duration, connect)
+        .await
+        .map_err(|_| MaremmaError::Timeout)
+}
+
 #[async_trait]
 impl ServiceTrait for TlsService {
     #[instrument(level = "debug", skip(self), fields(name=self.name, cron=self.cron_schedule.pattern.to_string(),port=self.port,
@@ -117,34 +128,30 @@ impl ServiceTrait for TlsService {
             }
         };
 
-        let timeout_duration =
-            tokio::time::Duration::from_secs(config.timeout.unwrap_or(10) as u64);
-        let stream = match tokio::time::timeout(
+        let timeout_duration = Duration::from_secs(config.timeout.unwrap_or(10) as u64);
+        let stream = match connect_with_timeout(
             timeout_duration,
             TcpStream::connect(format!("{}:{}", hostname, config.port)),
         )
-        .await
+        .await?
         {
-            Ok(val) => match val {
-                Ok(val) => val,
-                Err(err) => {
-                    debug!(
-                        "Failed to TcpStream::connect to hostname=\"{}\" error=\"{}\"",
+            Ok(stream) => stream,
+            Err(err) => {
+                debug!(
+                    "Failed to TcpStream::connect to hostname=\"{}\" error=\"{}\"",
+                    hostname, err
+                );
+                let timestamp = chrono::Utc::now();
+                return Ok(CheckResult {
+                    time_elapsed: start_time - timestamp,
+                    timestamp: Utc::now(),
+                    status: ServiceStatus::Critical,
+                    result_text: format!(
+                        "Failed to connect to hostname=\"{}\" error=\"{}\"",
                         hostname, err
-                    );
-                    let timestamp = chrono::Utc::now();
-                    return Ok(CheckResult {
-                        time_elapsed: start_time - timestamp,
-                        timestamp: Utc::now(),
-                        status: ServiceStatus::Critical,
-                        result_text: format!(
-                            "Failed to connect to hostname=\"{}\" error=\"{}\"",
-                            hostname, err
-                        ),
-                    });
-                }
-            },
-            Err(_) => return Err(MaremmaError::Timeout),
+                    ),
+                });
+            }
         };
 
         let result: TlsPeerState = match connector.connect(dnsname, stream).await {
