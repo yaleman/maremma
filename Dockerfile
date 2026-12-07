@@ -67,6 +67,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y \
     python3 \
     python3-click \
     python3-venv \
+    python3-yaml \
     snmp snmpd libsnmp-base \
     && python3 -m venv /opt/check_goodwe \
     && /opt/check_goodwe/bin/pip install --no-cache-dir \
@@ -86,5 +87,6 @@ RUN useradd maremma
 RUN chown -R maremma /static
 RUN chgrp -R maremma /static
 USER maremma
+RUN python3 -c "import yaml; assert yaml.safe_load('ready: true')['ready']"
 ENTRYPOINT ["/maremma"]
 CMD [ "run" ]
