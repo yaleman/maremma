@@ -26,6 +26,23 @@
       </form>
     </div>
     <div class="app-card-body">
+      <form method="post" action="{{Urls::Host}}/{{host.id}}" class="flex flex-wrap gap-2">
+        <input type="hidden" name="{{SESSION_CSRF_TOKEN}}" value="{{csrf_token}}" />
+        <input type="hidden" name="{{SESSION_CSRF_SCOPE}}" value="{{csrf_scope}}" />
+        {% if host.disabled %}
+        <span class="app-nav-chip">Disabled</span>
+        <button type="submit" name="disabled" value="false" class="app-button app-button-secondary">Enable host checks</button>
+        {% else %}
+        <button type="submit" name="disabled" value="true" class="app-button app-button-secondary">Disable host checks</button>
+        {% endif %}
+        {% if host.acknowledged %}
+        <span class="app-nav-chip">Acknowledged</span>
+        <button type="submit" name="acknowledged" value="false" class="app-button app-button-secondary">Clear acknowledgement</button>
+        {% else %}
+        <button type="submit" name="acknowledged" value="true" class="app-button app-button-secondary">Acknowledge</button>
+        {% endif %}
+      </form>
+
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="app-panel-muted">
           <div class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Host check</div>
@@ -69,6 +86,8 @@
             </td>
             <td class="app-td">
               <span class="{{check.status.tailwind_badge_classes()}}">{{check.status}}</span>
+              {% if check.parent_disabled() %}<span class="app-nav-chip">Disabled by host or service</span>{% endif %}
+              {% if check.acknowledged() %}<span class="app-nav-chip">Acknowledged</span>{% endif %}
             </td>
             <td class="app-td hidden md:table-cell">{{check.last_check}}</td>
             <td class="app-td hidden lg:table-cell">
@@ -86,11 +105,13 @@
                   <input type="submit" class="app-button app-button-destructive" value="Disable" />
                 </form>
                 {% endif %}
+                {% if !check.parent_disabled() %}
                 <form action="{{Urls::ServiceCheck}}/{{check.id}}/urgent" method="post">
                   <input type="hidden" name={{SESSION_CSRF_TOKEN}} value="{{csrf_token}}" />
                   <input type="hidden" name={{SESSION_CSRF_SCOPE}} value="{{csrf_scope}}" />
                   <input type="submit" class="app-button app-button-warning" value="Run ASAP" />
                 </form>
+                {% endif %}
                 <script type="text/javascript">
                     confirmForm('deleteCheck{{check.id}}', "are you sure you want to delete this check?");
                 </script>

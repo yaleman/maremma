@@ -468,6 +468,8 @@ mod tests {
         };
 
         let host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "test".to_string(),
             hostname: "127.0.0.1".to_string(),
@@ -522,6 +524,8 @@ mod tests {
             jitter: None,
         };
         let host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "test".to_string(),
             hostname: "127.0.0.1".to_string(),
@@ -578,6 +582,8 @@ mod tests {
             use_http: None,
         };
         let mut host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "localhost".to_string(),
             hostname: "localhost".to_string(),
@@ -642,6 +648,8 @@ mod tests {
             use_http: Some(true),
         };
         let mut host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "test".to_string(),
             hostname: "127.0.0.1".to_string(),
@@ -706,6 +714,8 @@ mod tests {
             use_http: None,
         };
         let host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "localhost".to_string(),
             hostname: "localhost".to_string(),
@@ -746,6 +756,8 @@ mod tests {
             use_http: None,
         };
         let host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "localhost".to_string(),
             hostname: "localhost".to_string(),
@@ -779,6 +791,8 @@ mod tests {
         };
 
         let host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "test".to_string(),
             hostname: "localhost".to_string(),

@@ -20,6 +20,7 @@ impl MigratorTrait for Migrator {
             Box::new(super::migrations::m20240827_add_fk_host_group_members::Migration),
             Box::new(super::migrations::m20241202_add_sch_index::Migration),
             Box::new(super::migrations::m20260804_create_api_token_table::Migration),
+            Box::new(super::migrations::m20261209_add_monitoring_flags::Migration),
         ]
     }
 }
@@ -37,5 +38,41 @@ mod tests {
         super::Migrator::up(&db, None)
             .await
             .expect("Failed to run migrations");
+    }
+
+    #[tokio::test]
+    async fn monitoring_flags_upgrade_existing_rows_without_changing_checks() {
+        use crate::db::entities::{host, service, service_check};
+        use sea_orm::EntityTrait;
+
+        let (db, _) = crate::db::tests::test_setup().await.expect("setup");
+        let db = db.as_ref();
+        let check = service_check::Entity::find()
+            .one(db)
+            .await
+            .expect("query")
+            .expect("check");
+        super::Migrator::down(db, Some(1))
+            .await
+            .expect("previous schema");
+        super::Migrator::up(db, None).await.expect("upgrade");
+        let host = host::Entity::find_by_id(check.host_id)
+            .one(db)
+            .await
+            .expect("query")
+            .expect("host");
+        let service = service::Entity::find_by_id(check.service_id)
+            .one(db)
+            .await
+            .expect("query")
+            .expect("service");
+        assert!(!host.disabled && !host.acknowledged && !service.disabled && !service.acknowledged);
+        assert_eq!(
+            service_check::Entity::find_by_id(check.id)
+                .one(db)
+                .await
+                .expect("query"),
+            Some(check)
+        );
     }
 }

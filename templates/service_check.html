@@ -1,6 +1,9 @@
 {% extends "base_template.html" %}
 
 {% block content %}
+{% if host.disabled || service.disabled %}<p class="app-alert app-alert-info">Disabled by host or service. Checks are paused.</p>{% endif %}
+{% if host.acknowledged || service.acknowledged %}<p class="app-alert app-alert-info">Acknowledged</p>{% endif %}
+
 
 <section class="app-stack">
   {% if let Some(message) = message %}
@@ -15,12 +18,14 @@
         <h1 class="app-section-title">Service Check: {{service_check.id}}</h1>
       </div>
       <div class="flex flex-wrap gap-2">
+        {% if !host.disabled && !service.disabled %}
         <form action="{{Urls::ServiceCheck}}/{{service_check.id}}/urgent" method="post">
           <input type="hidden" name="redirect_to" value="{{Urls::ServiceCheck}}/{{service_check.id}}" />
           <input type="hidden" name={{SESSION_CSRF_TOKEN}} value="{{csrf_token}}" />
           <input type="hidden" name={{SESSION_CSRF_SCOPE}} value="{{csrf_scope}}" />
           <input type="submit" class="app-button app-button-warning" value="Run ASAP" />
         </form>
+        {% endif %}
         <script type="text/javascript">
           confirmForm('deleteCheck{{service_check.id}}', 'Are you sure you want to delete this check?');
         </script>

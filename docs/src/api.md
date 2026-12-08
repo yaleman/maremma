@@ -36,3 +36,12 @@ The API exposes read-only host, host-group, service, and service-check
 resources. It also supports setting a service check to urgent, enabling,
 disabling, or deleting it. For the exact JSON schemas and request paths, use
 the OpenAPI document or Swagger UI.
+
+## Monitoring flags
+
+Send an authenticated `PATCH /api/v1/hosts/{id}` or
+`PATCH /api/v1/services/{id}` with either or both booleans, for example
+`{"disabled": true, "acknowledged": false}`. An omitted flag is unchanged.
+The response and subsequent reads return both flags. Service-check responses
+also show the effective flags inherited from the host and service. The
+`status` field still contains the check's last status.

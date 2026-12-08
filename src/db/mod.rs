@@ -282,8 +282,14 @@ where
 pub async fn get_next_service_check(
     db: &DatabaseConnection,
 ) -> Result<Option<(entities::service_check::Model, entities::service::Model)>, MaremmaError> {
-    let base_query =
-        entities::service_check::Entity::find().find_with_related(entities::service::Entity);
+    let base_query = entities::service_check::Entity::find()
+        .join(
+            sea_orm::JoinType::InnerJoin,
+            entities::service_check::Relation::Host.def(),
+        )
+        .find_with_related(entities::service::Entity)
+        .filter(entities::host::Column::Disabled.eq(false))
+        .filter(entities::service::Column::Disabled.eq(false));
 
     let mut res = base_query
         .clone()

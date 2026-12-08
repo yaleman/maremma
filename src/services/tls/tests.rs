@@ -44,6 +44,8 @@ async fn test_working_tls_service() {
         jitter: None,
     };
     let host: entities::host::Model = entities::host::Model {
+        disabled: false,
+        acknowledged: false,
         check: crate::host::HostCheck::None,
         hostname: "localhost".to_string(),
         config: json!({
@@ -131,6 +133,8 @@ async fn test_wrong_cert_host_name() {
 
     let service: TlsService = serde_json::from_value(service_def).expect("Failed to parse service");
     let host = entities::host::Model {
+        disabled: false,
+        acknowledged: false,
         name: "localhost".to_string(),
         check: crate::host::HostCheck::None,
         id: Uuid::new_v4(),
@@ -158,6 +162,8 @@ async fn test_nxdomain() {
     let service: TlsService = serde_json::from_value(service_def).expect("Failed to parse service");
     let bad_hostname = "11.22.33.44.55.66.77.example.com".to_string();
     let host = entities::host::Model {
+        disabled: false,
+        acknowledged: false,
         name: bad_hostname.clone(),
         check: crate::host::HostCheck::None,
         id: Uuid::new_v4(),
@@ -185,6 +191,8 @@ async fn test_invalid_hostname() {
     let service: TlsService = serde_json::from_value(service_def).expect("Failed to parse service");
     let bad_hostname = "".to_string();
     let host = entities::host::Model {
+        disabled: false,
+        acknowledged: false,
         name: bad_hostname.clone(),
         check: crate::host::HostCheck::None,
         id: Uuid::new_v4(),
@@ -225,6 +233,8 @@ async fn test_tls_sha1_intermediate() {
     let service: TlsService = serde_json::from_value(service_def).expect("Failed to parse service");
     let bad_hostname = "localhost".to_string();
     let host = entities::host::Model {
+        disabled: false,
+        acknowledged: false,
         name: bad_hostname.clone(),
         check: crate::host::HostCheck::None,
         id: Uuid::new_v4(),
@@ -266,6 +276,8 @@ async fn test_tls_no_subject() {
     let service: TlsService = serde_json::from_value(service_def).expect("Failed to parse service");
     let bad_hostname = "localhost".to_string();
     let host = entities::host::Model {
+        disabled: false,
+        acknowledged: false,
         name: bad_hostname.clone(),
         check: crate::host::HostCheck::None,
         id: Uuid::new_v4(),
@@ -308,6 +320,8 @@ async fn test_service_parser() {
 
     extra_config.insert("port".to_string(), json! {1234});
     let mut service = super::Service {
+        disabled: None,
+        acknowledged: None,
         id: Uuid::new_v4(),
         name: Some("Hello world".to_string()),
         description: None,
@@ -344,6 +358,8 @@ async fn test_service_parser() {
 #[test]
 fn test_failed_service_parser() {
     let mut service = super::Service {
+        disabled: None,
+        acknowledged: None,
         id: Uuid::new_v4(),
         name: Some("Hello world".to_string()),
         description: None,

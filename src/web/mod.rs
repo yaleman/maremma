@@ -241,13 +241,16 @@ async fn build_app_inner(state: WebState, enable_oidc: bool) -> Result<Router, M
         .route(Urls::Hosts.as_ref(), get(views::host::hosts))
         .route(
             &format!("{}/{{host_id}}", Urls::Host),
-            get(views::host::host),
+            get(views::host::host).post(views::host::update_host_flags),
         )
         .route(
             &format!("{}/{{host_id}}/delete", Urls::Host),
             post(views::host::delete_host),
         )
-        .route(&format!("{}/{{service_id}}", Urls::Service), get(service))
+        .route(
+            &format!("{}/{{service_id}}", Urls::Service),
+            get(service).post(views::service::update_service_flags),
+        )
         .route(
             &format!("{}/{{service_id}}/delete", Urls::Service),
             post(service_delete),
