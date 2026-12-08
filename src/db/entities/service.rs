@@ -17,6 +17,8 @@ pub struct Model {
     pub service_type: ServiceType,
     pub cron_schedule: String,
     pub extra_config: Json,
+    pub disabled: bool,
+    pub acknowledged: bool,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -55,6 +57,37 @@ impl Related<super::service_check::Entity> for Entity {
 }
 
 impl ActiveModelBehavior for ActiveModel {}
+
+impl Model {
+    pub(crate) async fn update_monitoring_flags(
+        db: &DatabaseConnection,
+        id: Uuid,
+        disabled: Option<bool>,
+        acknowledged: Option<bool>,
+    ) -> Result<Self, MaremmaError> {
+        if disabled.is_none() && acknowledged.is_none() {
+            return Err(MaremmaError::InvalidInput(
+                "Set disabled or acknowledged".to_string(),
+            ));
+        }
+        let mut model = Entity::find_by_id(id)
+            .one(db)
+            .await?
+            .ok_or(MaremmaError::ServiceNotFound(id))?
+            .into_active_model();
+        if let Some(disabled) = disabled {
+            model.disabled.set_if_not_equals(disabled);
+        }
+        if let Some(acknowledged) = acknowledged {
+            model.acknowledged.set_if_not_equals(acknowledged);
+        }
+        if model.is_changed() {
+            Ok(model.update(db).await?)
+        } else {
+            Ok(model.try_into_model()?)
+        }
+    }
+}
 
 #[async_trait]
 impl MaremmaEntity for Model {
@@ -103,6 +136,12 @@ impl MaremmaEntity for Model {
                     res.service_type.set_if_not_equals(service_type.clone());
                     res.cron_schedule.set_if_not_equals(cron_schedule.clone());
                     res.extra_config.set_if_not_equals(extra_config.clone());
+                    if let Some(disabled) = service.disabled {
+                        res.disabled.set_if_not_equals(disabled);
+                    }
+                    if let Some(acknowledged) = service.acknowledged {
+                        res.acknowledged.set_if_not_equals(acknowledged);
+                    }
 
                     if res.is_changed() {
                         debug!("Updating service with {:?}", res);
@@ -123,6 +162,8 @@ impl MaremmaEntity for Model {
                         service_type: Set(service_type.clone()),
                         cron_schedule: Set(cron_schedule.clone()),
                         extra_config: Set(extra_config.clone()),
+                        disabled: Set(service.disabled.unwrap_or_default()),
+                        acknowledged: Set(service.acknowledged.unwrap_or_default()),
                     };
 
                     #[cfg(any(test, debug_assertions))]
@@ -144,6 +185,8 @@ impl MaremmaEntity for Model {
 pub(crate) fn test_service() -> Model {
     Model {
         id: Uuid::new_v4(),
+        disabled: false,
+        acknowledged: false,
         name: "Test Service".to_string(),
         description: Some("Test Service Description".to_string()),
         service_type: crate::prelude::ServiceType::Cli,
@@ -209,6 +252,8 @@ mod tests {
         let (db, _config) = test_setup().await.expect("Failed to start test harness");
         let service = Model {
             id: Uuid::new_v4(),
+            disabled: false,
+            acknowledged: false,
             name: "Kubernetes API".to_string(),
             description: Some("Kubernetes API".to_string()),
             service_type: ServiceType::Kubernetes,
@@ -335,6 +380,8 @@ mod tests {
         let db = MockDatabase::new(DatabaseBackend::Sqlite)
             .append_query_results([[super::Model {
                 id: Uuid::new_v4(),
+                disabled: false,
+                acknowledged: false,
                 name: "test service".to_string(),
                 description: None,
                 service_type: ServiceType::Cli,

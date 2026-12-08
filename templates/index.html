@@ -86,6 +86,8 @@
             </td>
             <td class="app-td">
               <span class="{{check.status.tailwind_badge_classes()}}">{{check.status}}</span>
+              {% if check.parent_disabled() %}<span class="app-nav-chip">Disabled by host or service</span>{% endif %}
+              {% if check.acknowledged() %}<span class="app-nav-chip">Acknowledged</span>{% endif %}
             </td>
             <td class="app-td hidden xl:table-cell">{{check.last_check.format("%Y-%m-%d %H:%M:%S")}}</td>
             <td class="app-td hidden xl:table-cell">{{check.next_check.format("%Y-%m-%d %H:%M:%S")}}</td>

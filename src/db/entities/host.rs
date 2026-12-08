@@ -1,6 +1,6 @@
 use crate::prelude::*;
 use sea_orm::entity::prelude::*;
-use sea_orm::IntoActiveModel;
+use sea_orm::{IntoActiveModel, TryIntoModel};
 
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
 #[sea_orm(table_name = "host")]
@@ -11,6 +11,8 @@ pub struct Model {
     pub hostname: String,
     pub check: crate::host::HostCheck,
     pub config: Json,
+    pub disabled: bool,
+    pub acknowledged: bool,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -49,6 +51,37 @@ impl Related<super::host_group::Entity> for Entity {
 }
 
 impl ActiveModelBehavior for ActiveModel {}
+
+impl Model {
+    pub(crate) async fn update_monitoring_flags(
+        db: &DatabaseConnection,
+        id: Uuid,
+        disabled: Option<bool>,
+        acknowledged: Option<bool>,
+    ) -> Result<Self, MaremmaError> {
+        if disabled.is_none() && acknowledged.is_none() {
+            return Err(MaremmaError::InvalidInput(
+                "Set disabled or acknowledged".to_string(),
+            ));
+        }
+        let mut model = Entity::find_by_id(id)
+            .one(db)
+            .await?
+            .ok_or(MaremmaError::HostNotFound(id))?
+            .into_active_model();
+        if let Some(disabled) = disabled {
+            model.disabled.set_if_not_equals(disabled);
+        }
+        if let Some(acknowledged) = acknowledged {
+            model.acknowledged.set_if_not_equals(acknowledged);
+        }
+        if model.is_changed() {
+            Ok(model.update(db).await?)
+        } else {
+            Ok(model.try_into_model()?)
+        }
+    }
+}
 
 #[async_trait]
 impl MaremmaEntity for Model {
@@ -93,6 +126,12 @@ impl MaremmaEntity for Model {
                         .set_if_not_equals(hostname.to_owned());
                     existing_host.name.set_if_not_equals(name.to_string());
                     existing_host.config.set_if_not_equals(json!(host.config));
+                    if let Some(disabled) = host.disabled {
+                        existing_host.disabled.set_if_not_equals(disabled);
+                    }
+                    if let Some(acknowledged) = host.acknowledged {
+                        existing_host.acknowledged.set_if_not_equals(acknowledged);
+                    }
 
                     if existing_host.is_changed() {
                         info!("Updating {:?}", &existing_host);
@@ -108,6 +147,8 @@ impl MaremmaEntity for Model {
                         hostname: host.hostname.clone().unwrap_or(name.to_string()),
                         check: host.check.clone(),
                         config: json!(host.config.clone()),
+                        disabled: host.disabled.unwrap_or_default(),
+                        acknowledged: host.acknowledged.unwrap_or_default(),
                     }
                     .into_active_model();
                     let inserted_host = new_host.insert(db).await?;
@@ -127,6 +168,8 @@ pub fn test_host() -> Model {
         hostname: "test_host_hostname".to_string(),
         check: crate::host::HostCheck::Ping,
         config: json!({}),
+        disabled: false,
+        acknowledged: false,
     }
 }
 
@@ -214,6 +257,8 @@ mod tests {
                 hostname: "foo.example.com".to_owned(),
                 check: crate::host::HostCheck::None,
                 config: serde_json::json!({}),
+                disabled: false,
+                acknowledged: false,
             }]])
             .into_connection();
 

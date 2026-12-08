@@ -116,6 +116,20 @@
       "description": "A generic host",
       "type": "object",
       "properties": {
+        "disabled": {
+          "description": "Skip checks for this target. An omitted value leaves the database unchanged.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "acknowledged": {
+          "description": "Mark this target as acknowledged without stopping checks.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "check": {
           "description": "The kind of check",
           "$ref": "#/$defs/HostCheck",
@@ -194,6 +208,20 @@
           "type": "string",
           "format": "uuid",
           "default": "00000000-0000-0000-0000-000000000000"
+        },
+        "disabled": {
+          "description": "Skip checks for this target. An omitted value leaves the database unchanged.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "acknowledged": {
+          "description": "Mark this target as acknowledged without stopping checks.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "name": {
           "description": "This is pulled from the config file's key",

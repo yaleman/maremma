@@ -364,6 +364,12 @@ pub struct Service {
     )]
     /// The internal ID of the service
     pub id: Uuid,
+    /// Skip checks for this target. An omitted value leaves the database unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+    /// Mark this target as acknowledged without stopping checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acknowledged: Option<bool>,
     /// This is pulled from the config file's key
     pub name: Option<String>,
     /// Description of the service
@@ -447,6 +453,8 @@ impl Service {
             service_type,
             cron_schedule,
             extra_config,
+            disabled: None,
+            acknowledged: None,
             config: None,
         }
     }
@@ -475,6 +483,8 @@ impl Service {
             service_type: self.service_type.to_owned(),
             cron_schedule: self.cron_schedule.to_owned(),
             extra_config: self.extra_config.to_owned(),
+            disabled: self.disabled,
+            acknowledged: self.acknowledged,
             config: Some(config),
         })
     }
@@ -507,6 +517,8 @@ impl Service {
 
         let service = Service {
             id: value.id,
+            disabled: Some(value.disabled),
+            acknowledged: Some(value.acknowledged),
             name: Some(value.name.clone()),
             description: value.description.clone(),
             host_groups,

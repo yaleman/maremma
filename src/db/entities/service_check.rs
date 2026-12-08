@@ -317,6 +317,10 @@ pub struct FullServiceCheck {
     pub service_id: Uuid,
     pub host_id: Uuid,
     pub host_name: String,
+    pub host_disabled: bool,
+    pub service_disabled: bool,
+    pub host_acknowledged: bool,
+    pub service_acknowledged: bool,
 
     pub last_check: DateTime<Utc>,
     pub next_check: DateTime<Utc>,
@@ -324,6 +328,14 @@ pub struct FullServiceCheck {
 }
 
 impl FullServiceCheck {
+    pub fn parent_disabled(&self) -> bool {
+        self.host_disabled || self.service_disabled
+    }
+
+    pub fn acknowledged(&self) -> bool {
+        self.host_acknowledged || self.service_acknowledged
+    }
+
     pub async fn all(db: &DatabaseConnection) -> Result<Vec<Self>, MaremmaError> {
         Self::all_query()
             .into_model::<FullServiceCheck>()
@@ -338,6 +350,10 @@ impl FullServiceCheck {
             .column_as(service::Column::Name, "service_name")
             .column_as(host::Column::Id, "host_id")
             .column_as(host::Column::Name, "host_name")
+            .column_as(host::Column::Disabled, "host_disabled")
+            .column_as(service::Column::Disabled, "service_disabled")
+            .column_as(host::Column::Acknowledged, "host_acknowledged")
+            .column_as(service::Column::Acknowledged, "service_acknowledged")
             .column_as(service::Column::ServiceType, "service_type")
             .join(JoinType::LeftJoin, Relation::Service.def())
             .join(JoinType::LeftJoin, Relation::Host.def())

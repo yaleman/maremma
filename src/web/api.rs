@@ -117,6 +117,8 @@ struct HostResponse {
     name: String,
     hostname: String,
     check: HostCheck,
+    disabled: bool,
+    acknowledged: bool,
 }
 
 impl From<host::Model> for HostResponse {
@@ -126,6 +128,8 @@ impl From<host::Model> for HostResponse {
             name: host.name,
             hostname: host.hostname,
             check: host.check,
+            disabled: host.disabled,
+            acknowledged: host.acknowledged,
         }
     }
 }
@@ -152,6 +156,8 @@ struct ServiceResponse {
     description: Option<String>,
     service_type: ServiceType,
     cron_schedule: String,
+    disabled: bool,
+    acknowledged: bool,
 }
 
 impl From<service::Model> for ServiceResponse {
@@ -162,6 +168,8 @@ impl From<service::Model> for ServiceResponse {
             description: service.description,
             service_type: service.service_type,
             cron_schedule: service.cron_schedule,
+            disabled: service.disabled,
+            acknowledged: service.acknowledged,
         }
     }
 }
@@ -196,10 +204,59 @@ struct ServiceCheckResponse {
     host_id: Uuid,
     host_name: String,
     status: ServiceStatus,
+    disabled: bool,
+    acknowledged: bool,
     last_check: DateTime<Utc>,
     next_check: DateTime<Utc>,
     last_updated: DateTime<Utc>,
     history: Option<Vec<ServiceCheckHistoryResponse>>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct MonitoringFlagsPatch {
+    disabled: Option<bool>,
+    acknowledged: Option<bool>,
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/hosts/{id}",
+    tag = "Hosts",
+    params(("id" = Uuid, Path, description = "Host UUID")),
+    request_body = MonitoringFlagsPatch,
+    responses((status = 200, body = HostResponse), (status = 400, body = ApiErrorResponse), (status = 401, body = ApiErrorResponse), (status = 404, body = ApiErrorResponse), (status = 422), (status = 500, body = ApiErrorResponse))
+)]
+async fn patch_host_flags(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    Json(flags): Json<MonitoringFlagsPatch>,
+) -> Result<Json<HostResponse>, ApiError> {
+    let id = parse_id(&id)?;
+    let model =
+        host::Model::update_monitoring_flags(state.db(), id, flags.disabled, flags.acknowledged)
+            .await?;
+    Ok(Json(model.into()))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/services/{id}",
+    tag = "Services",
+    params(("id" = Uuid, Path, description = "Service UUID")),
+    request_body = MonitoringFlagsPatch,
+    responses((status = 200, body = ServiceResponse), (status = 400, body = ApiErrorResponse), (status = 401, body = ApiErrorResponse), (status = 404, body = ApiErrorResponse), (status = 422), (status = 500, body = ApiErrorResponse))
+)]
+async fn patch_service_flags(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    Json(flags): Json<MonitoringFlagsPatch>,
+) -> Result<Json<ServiceResponse>, ApiError> {
+    let id = parse_id(&id)?;
+    let model =
+        service::Model::update_monitoring_flags(state.db(), id, flags.disabled, flags.acknowledged)
+            .await?;
+    Ok(Json(model.into()))
 }
 
 fn parse_id(id: &str) -> Result<Uuid, ApiError> {
@@ -221,6 +278,8 @@ fn service_check_response(
         host_id: host.id,
         host_name: host.hostname.clone(),
         status: check.status,
+        disabled: check.status == ServiceStatus::Disabled || host.disabled || service.disabled,
+        acknowledged: host.acknowledged || service.acknowledged,
         last_check: check.last_check,
         next_check: check.next_check,
         last_updated: check.last_updated,
@@ -572,11 +631,14 @@ pub(crate) fn routes() -> Router<WebState> {
     Router::new()
         .route("/api/v1/config/reload", post(reload_config))
         .route("/api/v1/hosts", get(list_hosts))
-        .route("/api/v1/hosts/{id}", get(get_host))
+        .route("/api/v1/hosts/{id}", get(get_host).patch(patch_host_flags))
         .route("/api/v1/host-groups", get(list_host_groups))
         .route("/api/v1/host-groups/{id}", get(get_host_group))
         .route("/api/v1/services", get(list_services))
-        .route("/api/v1/services/{id}", get(get_service))
+        .route(
+            "/api/v1/services/{id}",
+            get(get_service).patch(patch_service_flags),
+        )
         .route("/api/v1/service-checks", get(list_service_checks))
         .route(
             "/api/v1/service-checks/{id}",
@@ -621,10 +683,12 @@ impl Modify for SecurityAddon {
     paths(
         list_hosts,
         get_host,
+        patch_host_flags,
         list_host_groups,
         get_host_group,
         list_services,
         get_service,
+        patch_service_flags,
         list_service_checks,
         get_service_check,
         mark_service_check_urgent,
@@ -636,6 +700,7 @@ impl Modify for SecurityAddon {
     components(schemas(
         ApiErrorCode,
         ApiErrorResponse,
+        MonitoringFlagsPatch,
         HostResponse,
         HostGroupResponse,
         ServiceResponse,
@@ -744,7 +809,7 @@ mod tests {
             .and_then(serde_json::Value::as_object)
             .expect("OpenAPI paths should be an object");
         for (path, path_item) in paths {
-            for method in ["get", "post", "delete"] {
+            for method in ["get", "post", "patch", "delete"] {
                 let Some(operation) = path_item.get(method) else {
                     continue;
                 };
@@ -773,6 +838,61 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn monitoring_flags_require_bearer_and_persist_for_hosts_and_services() {
+        let (db, config) = test_setup().await.expect("setup");
+        let state = WebState::new(db, config, None, None, std::path::PathBuf::new());
+        let app = build_test_app(state.clone()).await.expect("router");
+        let token =
+            issue_test_token(&state, "test-user", Utc::now() + Duration::minutes(5), None).await;
+        let host = host::Entity::find()
+            .one(state.db())
+            .await
+            .expect("query")
+            .expect("host");
+        let service = service::Entity::find()
+            .one(state.db())
+            .await
+            .expect("query")
+            .expect("service");
+        for (collection, id) in [("hosts", host.id), ("services", service.id)] {
+            let uri = format!("/api/v1/{collection}/{id}");
+            let request = |auth: bool, body| {
+                let mut builder = Request::builder()
+                    .method("PATCH")
+                    .uri(&uri)
+                    .header(header::CONTENT_TYPE, "application/json");
+                if auth {
+                    builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+                }
+                builder.body(Body::from(body)).expect("request")
+            };
+            let res = app
+                .clone()
+                .oneshot(request(false, r#"{"disabled":true}"#))
+                .await
+                .expect("response");
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+            let res = app
+                .clone()
+                .oneshot(request(true, r#"{"disabled":true,"acknowledged":true}"#))
+                .await
+                .expect("response");
+            assert_eq!(res.status(), StatusCode::OK);
+            let res = app
+                .clone()
+                .oneshot(request(true, r#"{"disabled":false}"#))
+                .await
+                .expect("response");
+            assert_eq!(res.status(), StatusCode::OK);
+            let json: serde_json::Value =
+                serde_json::from_slice(&to_bytes(res.into_body(), usize::MAX).await.expect("body"))
+                    .expect("JSON");
+            assert_eq!(json["disabled"], false);
+            assert_eq!(json["acknowledged"], true);
         }
     }
 

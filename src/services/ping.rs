@@ -171,6 +171,8 @@ mod tests {
             required_successful: None,
         };
         let host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "test".to_string(),
             hostname: "localhost".to_string(),
@@ -199,6 +201,8 @@ mod tests {
             required_successful: None,
         };
         let host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "test".to_string(),
             hostname: "localhost".to_string(),

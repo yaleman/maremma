@@ -51,6 +51,8 @@
             </td>
             <td class="app-td">
               <span class="{{host.status.tailwind_badge_classes()}}">{{host.status}}</span>
+              {% if host.host.disabled %}<span class="app-nav-chip">Disabled</span>{% endif %}
+              {% if host.host.acknowledged %}<span class="app-nav-chip">Acknowledged</span>{% endif %}
             </td>
           </tr>
           {% endfor %}

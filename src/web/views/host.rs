@@ -6,6 +6,7 @@ use crate::constants::{SESSION_CSRF_SCOPE, SESSION_CSRF_TOKEN};
 use crate::db::entities::service_check::FullServiceCheck;
 use crate::web::views::csrf::{
     check_csrf_token, consume_csrf_token, host_scope, issue_csrf_token, CsrfTokenForm,
+    MonitoringFlagsForm,
 };
 use axum::Form;
 use entities::host_group;
@@ -88,6 +89,40 @@ pub(crate) async fn host(
         csrf_token,
         csrf_scope,
     })
+}
+
+pub(crate) async fn update_host_flags(
+    Path(id): Path<Uuid>,
+    State(state): State<WebState>,
+    session: Session,
+    claims: Option<OidcClaims<EmptyAdditionalClaims>>,
+    Form(form): Form<MonitoringFlagsForm>,
+) -> Result<Redirect, MaremmaError> {
+    check_login(claims)?;
+    let scope = host_scope(id);
+    let allowed_scopes = [scope.as_str()];
+    check_csrf_token(
+        &form.csrf_token,
+        &form.csrf_scope,
+        &allowed_scopes,
+        &session,
+    )
+    .await?;
+    entities::host::Model::update_monitoring_flags(
+        state.db(),
+        id,
+        form.disabled,
+        form.acknowledged,
+    )
+    .await?;
+    consume_csrf_token(
+        &form.csrf_token,
+        &form.csrf_scope,
+        &allowed_scopes,
+        &session,
+    )
+    .await?;
+    Ok(Redirect::to(&format!("{}/{id}", Urls::Host)))
 }
 
 #[derive(Template, WebTemplate)]
@@ -272,6 +307,72 @@ mod tests {
     use crate::web::views::tools::test_user_claims;
 
     #[tokio::test]
+    async fn host_flags_form_enforces_csrf_and_updates_only_requested_flags() {
+        use super::*;
+
+        let state = WebState::test().await;
+        let host = entities::host::Entity::find()
+            .one(state.db())
+            .await
+            .expect("query")
+            .expect("host");
+        let session = state.get_session();
+        let form = MonitoringFlagsForm {
+            csrf_token: "wrong".to_string(),
+            csrf_scope: host_scope(host.id),
+            disabled: Some(true),
+            acknowledged: None,
+        };
+        assert!(update_host_flags(
+            Path(host.id),
+            State(state.clone()),
+            session.clone(),
+            Some(test_user_claims()),
+            Form(form)
+        )
+        .await
+        .is_err());
+        let page = super::host(
+            Path(host.id),
+            State(state.clone()),
+            Query(SortQueries::default()),
+            session.clone(),
+            Some(test_user_claims()),
+        )
+        .await
+        .expect("host page");
+        assert!(page.to_string().contains("Disable host checks"));
+        let form = MonitoringFlagsForm {
+            csrf_token: page.csrf_token,
+            csrf_scope: page.csrf_scope,
+            disabled: Some(true),
+            acknowledged: None,
+        };
+        let response = update_host_flags(
+            Path(host.id),
+            State(state.clone()),
+            session.clone(),
+            Some(test_user_claims()),
+            Form(form),
+        )
+        .await
+        .expect("flag update")
+        .into_response();
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let page = super::host(
+            Path(host.id),
+            State(state),
+            Query(SortQueries::default()),
+            session,
+            Some(test_user_claims()),
+        )
+        .await
+        .expect("host page");
+        assert!(page.to_string().contains("Enable host checks"));
+        assert!(!page.host.acknowledged);
+    }
+
+    #[tokio::test]
     async fn test_view_host_with_auth() {
         use super::*;
         let _ = test_setup().await.expect("Failed to set up test");
@@ -414,6 +515,8 @@ mod tests {
         let mut hosts = vec![
             HostListItem {
                 host: entities::host::Model {
+                    disabled: false,
+                    acknowledged: false,
                     id: Uuid::new_v4(),
                     name: "Zulu".to_string(),
                     hostname: "zulu.example.test".to_string(),
@@ -424,6 +527,8 @@ mod tests {
             },
             HostListItem {
                 host: entities::host::Model {
+                    disabled: false,
+                    acknowledged: false,
                     id: Uuid::new_v4(),
                     name: "Alpha".to_string(),
                     hostname: "alpha.example.test".to_string(),

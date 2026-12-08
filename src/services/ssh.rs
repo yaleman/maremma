@@ -250,6 +250,8 @@ mod tests {
             ..Default::default()
         };
         let host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "test".to_string(),
             hostname: hostname.clone(),
@@ -305,6 +307,8 @@ mod tests {
             ..Default::default()
         };
         let host = entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "test".to_string(),
             hostname: hostname.clone(),
@@ -343,6 +347,8 @@ mod tests {
 
         // test parsing broken service
         let mut bad_service = Service {
+            disabled: None,
+            acknowledged: None,
             name: Some("test".to_string()),
             service_type: ServiceType::Ssh,
             id: Default::default(),

@@ -12,6 +12,14 @@ pub(crate) struct CsrfTokenForm {
     pub(crate) csrf_scope: String,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct MonitoringFlagsForm {
+    pub(crate) csrf_token: String,
+    pub(crate) csrf_scope: String,
+    pub(crate) disabled: Option<bool>,
+    pub(crate) acknowledged: Option<bool>,
+}
+
 #[derive(Deserialize, Debug, Clone)]
 pub(crate) struct CsrfRedirectToForm {
     pub(crate) redirect_to: Option<String>,

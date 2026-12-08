@@ -78,3 +78,17 @@ BuildChecks --> RunChecks
    
 
 ```
+
+## Disabled and acknowledged
+
+Set `"disabled": true` or `"acknowledged": true` on an entry in `hosts` or
+`services`. Both flags start out false. Disabling a host pauses all of its
+checks; disabling a service pauses that check on every host. A check already
+running can finish, and last results and history are retained. Acknowledgement
+is a persistent label, not a successful result; checks keep running. Clear it
+when the issue is resolved. Re-enabling a host or service does not re-enable
+checks that were individually disabled.
+
+The host and service pages can set or clear either flag. An explicit config
+value takes effect on reload, including false. An omitted flag preserves the
+database value, so an operator's changes are not erased by unrelated reloads.

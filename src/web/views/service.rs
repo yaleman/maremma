@@ -6,6 +6,7 @@ use crate::constants::{SESSION_CSRF_SCOPE, SESSION_CSRF_TOKEN};
 use crate::errors::MaremmaError;
 use crate::web::views::csrf::{
     check_csrf_token, consume_csrf_token, issue_csrf_token, service_scope, CsrfTokenForm,
+    MonitoringFlagsForm,
 };
 use askama_web::WebTemplate;
 use axum::Form;
@@ -105,6 +106,40 @@ pub(crate) async fn service_delete(
     Ok(Redirect::to(Urls::Services.as_ref()))
 }
 
+pub(crate) async fn update_service_flags(
+    Path(id): Path<Uuid>,
+    State(state): State<WebState>,
+    session: Session,
+    claims: Option<OidcClaims<EmptyAdditionalClaims>>,
+    Form(form): Form<MonitoringFlagsForm>,
+) -> Result<Redirect, MaremmaError> {
+    check_login(claims)?;
+    let scope = service_scope(id);
+    let allowed_scopes = [scope.as_str()];
+    check_csrf_token(
+        &form.csrf_token,
+        &form.csrf_scope,
+        &allowed_scopes,
+        &session,
+    )
+    .await?;
+    entities::service::Model::update_monitoring_flags(
+        state.db(),
+        id,
+        form.disabled,
+        form.acknowledged,
+    )
+    .await?;
+    consume_csrf_token(
+        &form.csrf_token,
+        &form.csrf_scope,
+        &allowed_scopes,
+        &session,
+    )
+    .await?;
+    Ok(Redirect::to(&format!("{}/{id}", Urls::Service)))
+}
+
 #[derive(Template, WebTemplate, Debug)]
 #[template(path = "services.html")]
 pub(crate) struct ServicesTemplate {
@@ -120,6 +155,8 @@ pub(crate) struct ServiceListRow {
     id: Uuid,
     name: String,
     check_count: i64,
+    disabled: bool,
+    acknowledged: bool,
 }
 
 #[derive(Deserialize, Debug)]
@@ -142,6 +179,8 @@ pub(crate) async fn services(
         .select_only()
         .column(entities::service::Column::Id)
         .column(entities::service::Column::Name)
+        .column(entities::service::Column::Disabled)
+        .column(entities::service::Column::Acknowledged)
         .column_as(entities::service_check::Column::Id.count(), "check_count")
         .left_join(entities::service_check::Entity)
         .group_by(entities::service::Column::Id)
@@ -182,6 +221,8 @@ mod tests {
 
     async fn insert_service(state: &WebState, name: &str) -> entities::service::Model {
         entities::service::ActiveModel {
+            disabled: Set(false),
+            acknowledged: Set(false),
             id: Set(Uuid::new_v4()),
             name: Set(name.to_string()),
             description: Set(None),

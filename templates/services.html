@@ -37,6 +37,8 @@
           <tr class="app-row">
             <td class="app-td">
               <a href="{{Urls::Service}}/{{service.id}}" class="app-link">{{service.name}}</a>
+              {% if service.disabled %}<span class="app-nav-chip">Disabled</span>{% endif %}
+              {% if service.acknowledged %}<span class="app-nav-chip">Acknowledged</span>{% endif %}
             </td>
             <td class="app-td text-right">{{service.check_count}}</td>
           </tr>

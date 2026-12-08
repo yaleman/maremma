@@ -21,6 +21,12 @@ pub struct Host {
     #[serde(skip, skip_serializing_if = "Option::is_none")]
     /// Internal ID
     pub id: Option<Uuid>,
+    /// Skip checks for this target. An omitted value leaves the database unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+    /// Mark this target as acknowledged without stopping checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acknowledged: Option<bool>,
 
     #[serde(default)]
     /// The kind of check
@@ -50,6 +56,8 @@ impl Host {
     pub fn new(hostname: String, check: HostCheck) -> Self {
         let id = Uuid::new_v4();
         Self {
+            disabled: None,
+            acknowledged: None,
             hostname: Some(hostname),
             check,
             host_groups: vec![],
@@ -63,6 +71,8 @@ impl Host {
 impl From<crate::db::entities::host::Model> for Host {
     fn from(model: crate::db::entities::host::Model) -> Self {
         Self {
+            disabled: Some(model.disabled),
+            acknowledged: Some(model.acknowledged),
             check: model.check,
             hostname: Some(model.hostname),
             host_groups: vec![],

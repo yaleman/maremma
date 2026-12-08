@@ -14,6 +14,125 @@ async fn test_next_service_check() {
     assert!(next_check.is_some());
 }
 
+#[tokio::test]
+async fn disabled_parents_pause_checks_without_discarding_state() {
+    use crate::db::entities::{host, service, service_check};
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+
+    let (db, config) = test_setup().await.expect("setup");
+    let db = db.as_ref();
+    let (check, definition) = get_next_service_check(db)
+        .await
+        .expect("query")
+        .expect("check");
+    check
+        .set_status(ServiceStatus::Urgent, db)
+        .await
+        .expect("queue");
+    let host = host::Model::update_monitoring_flags(db, check.host_id, Some(true), Some(true))
+        .await
+        .expect("disable and acknowledge host");
+    update_db_from_config(db, config.clone())
+        .await
+        .expect("reload omitted flags");
+    let same = host::Entity::find_by_id(host.id)
+        .one(db)
+        .await
+        .expect("query")
+        .expect("host");
+    assert!(same.disabled && same.acknowledged);
+
+    if let Some((candidate, _)) = get_next_service_check(db).await.expect("query") {
+        assert_ne!(candidate.host_id, host.id);
+    }
+    host::Model::update_monitoring_flags(db, host.id, Some(false), None)
+        .await
+        .expect("enable host");
+    service::Model::update_monitoring_flags(db, definition.id, Some(true), None)
+        .await
+        .expect("disable service");
+    if let Some((candidate, _)) = get_next_service_check(db).await.expect("query") {
+        assert_ne!(candidate.service_id, definition.id);
+    }
+    service::Model::update_monitoring_flags(db, definition.id, Some(false), None)
+        .await
+        .expect("enable service");
+    let (selected, _) = get_next_service_check(db)
+        .await
+        .expect("query")
+        .expect("urgent check");
+    assert_eq!(
+        selected.id, check.id,
+        "acknowledged hosts should continue running checks"
+    );
+    assert_eq!(
+        service_check::Entity::find()
+            .filter(service_check::Column::Id.eq(check.id))
+            .one(db)
+            .await
+            .expect("query")
+            .expect("check")
+            .status,
+        ServiceStatus::Urgent
+    );
+}
+
+#[tokio::test]
+async fn explicit_config_flags_survive_import_and_can_be_cleared() {
+    use crate::db::entities::{host, service, MaremmaEntity};
+
+    let (db, config) = test_setup().await.expect("setup");
+    let db = db.as_ref();
+    let (host_name, service_name) = {
+        let mut config = config.write().await;
+        let (host_name, host) = config.hosts.iter_mut().next().expect("host in config");
+        host.disabled = Some(true);
+        host.acknowledged = Some(true);
+        let host_name = host_name.clone();
+        let (service_name, service) = config
+            .services
+            .iter_mut()
+            .next()
+            .expect("service in config");
+        service.disabled = Some(true);
+        service.acknowledged = Some(true);
+        (host_name, service_name.clone())
+    };
+    update_db_from_config(db, config.clone())
+        .await
+        .expect("import flags");
+    let host = host::Model::find_by_name(&host_name, db)
+        .await
+        .expect("query")
+        .expect("host");
+    let service = service::Model::find_by_name(&service_name, db)
+        .await
+        .expect("query")
+        .expect("service");
+    assert!(host.disabled && host.acknowledged && service.disabled && service.acknowledged);
+    {
+        let mut config = config.write().await;
+        let host = config.hosts.get_mut(&host_name).expect("host");
+        host.disabled = Some(false);
+        host.acknowledged = None;
+        let service = config.services.get_mut(&service_name).expect("service");
+        service.disabled = None;
+        service.acknowledged = Some(false);
+    }
+    update_db_from_config(db, config)
+        .await
+        .expect("import clears only specified flags");
+    let host = host::Model::find_by_name(&host_name, db)
+        .await
+        .expect("query")
+        .expect("host");
+    let service = service::Model::find_by_name(&service_name, db)
+        .await
+        .expect("query")
+        .expect("service");
+    assert!(!host.disabled && host.acknowledged && service.disabled && !service.acknowledged);
+}
+
 pub(crate) async fn test_setup() -> Result<(Arc<DatabaseConnection>, SendableConfig), MaremmaError>
 {
     test_setup_harness(true, false).await
@@ -118,6 +237,8 @@ async fn test_failing_update_db_from_config() {
 
     let db = MockDatabase::new(DatabaseBackend::Sqlite)
         .append_query_results([[entities::host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "Apple Pie".to_owned(),
             hostname: "localhost".to_owned(),

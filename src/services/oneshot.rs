@@ -70,6 +70,8 @@ pub async fn run_oneshot(cmd: OneShotCmd, config: SendableConfig) -> Result<(), 
     service.validate()?;
 
     let host = entities::host::Model {
+        disabled: false,
+        acknowledged: false,
         id: Uuid::new_v4(),
         name: cmd.hostname.clone(),
         hostname: cmd.hostname.clone(),

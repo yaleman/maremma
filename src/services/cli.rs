@@ -268,6 +268,8 @@ mod tests {
 
         // test parsing broken service
         assert!(Service {
+            disabled: None,
+            acknowledged: None,
             name: Some("test".to_string()),
             service_type: ServiceType::Cli,
             id: Default::default(),

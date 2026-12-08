@@ -602,6 +602,8 @@ mod tests {
         let tempdir = tempfile::tempdir().expect("Failed to create temporary directory");
         let mibdirs_output = tempdir.path().join("mibdirs.txt");
         let sleep_service = service::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "sleep-check".to_string(),
             description: None,
@@ -616,6 +618,8 @@ mod tests {
             }),
         };
         let first_host = host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "sleep-host-1".to_string(),
             hostname: "localhost".to_string(),
@@ -623,6 +627,8 @@ mod tests {
             config: json!({}),
         };
         let second_host = host::Model {
+            disabled: false,
+            acknowledged: false,
             id: Uuid::new_v4(),
             name: "sleep-host-2".to_string(),
             hostname: "localhost".to_string(),
