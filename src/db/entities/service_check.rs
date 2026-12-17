@@ -328,6 +328,10 @@ pub struct FullServiceCheck {
 }
 
 impl FullServiceCheck {
+    pub fn is_disabled(&self) -> bool {
+        self.status == ServiceStatus::Disabled || self.parent_disabled()
+    }
+
     pub fn parent_disabled(&self) -> bool {
         self.host_disabled || self.service_disabled
     }

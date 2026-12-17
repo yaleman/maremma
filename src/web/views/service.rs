@@ -53,7 +53,8 @@ pub(crate) async fn service(
     let base_config = serde_json::to_string_pretty(
         &crate::services::Service::try_from_service_model(&service, db_lock).await?,
     )?;
-    let service_checks = FullServiceCheck::get_by_service_id(service_id, db_lock).await?;
+    let mut service_checks = FullServiceCheck::get_by_service_id(service_id, db_lock).await?;
+    sort_disabled_checks_last(&mut service_checks);
     let csrf_scope = service_scope(service.id);
     let csrf_token = issue_csrf_token(&session, &csrf_scope).await?;
 
@@ -190,6 +191,7 @@ pub(crate) async fn services(
     }
 
     let services = services
+        .order_by_asc(entities::service::Column::Disabled)
         .order_by(entities::service::Column::Name, order.into())
         .into_model::<ServiceListRow>()
         .all(state.db())
@@ -458,6 +460,51 @@ mod tests {
                 "service-sort-zulu".to_string()
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn disabled_services_follow_enabled_services_in_both_directions() {
+        let state = WebState::test().await;
+        for (name, disabled) in [
+            ("sort-disabled-alpha", false),
+            ("sort-disabled-bravo", true),
+            ("sort-disabled-charlie", false),
+            ("sort-disabled-delta", true),
+        ] {
+            let service = insert_service(&state, name).await;
+            if disabled {
+                entities::service::Model::update_monitoring_flags(
+                    state.db(),
+                    service.id,
+                    Some(true),
+                    None,
+                )
+                .await
+                .expect("Failed to disable service");
+            }
+        }
+
+        for (order, expected) in [
+            (Order::Asc, ["alpha", "charlie", "bravo", "delta"]),
+            (Order::Desc, ["charlie", "alpha", "delta", "bravo"]),
+        ] {
+            let page = super::services(
+                State(state.clone()),
+                Query(ServicesQuery {
+                    search: Some("sort-disabled-".to_string()),
+                    ord: Some(order),
+                }),
+                Some(test_user_claims()),
+            )
+            .await
+            .expect("Failed to load services");
+            let names: Vec<_> = page
+                .services
+                .iter()
+                .map(|service| service.name.trim_start_matches("sort-disabled-"))
+                .collect();
+            assert_eq!(names, expected);
+        }
     }
 
     #[tokio::test]

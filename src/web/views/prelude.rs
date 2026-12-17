@@ -132,6 +132,10 @@ pub(crate) fn check_login(
     }
 }
 
+pub(crate) fn sort_disabled_checks_last(checks: &mut [entities::service_check::FullServiceCheck]) {
+    checks.sort_by_key(entities::service_check::FullServiceCheck::is_disabled);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +166,55 @@ mod tests {
         };
         assert_eq!(check1.cmp(&check2), std::cmp::Ordering::Less);
         assert_eq!(check1.partial_cmp(&check2), Some(std::cmp::Ordering::Less));
+    }
+
+    #[test]
+    fn disabled_checks_follow_enabled_checks_in_both_directions() {
+        use crate::db::entities::service_check::FullServiceCheck;
+
+        let make_check =
+            |name: &str, host_disabled: bool, service_disabled: bool, status| FullServiceCheck {
+                id: Uuid::new_v4(),
+                service_name: name.to_string(),
+                service_type: crate::services::ServiceType::Cli,
+                service_id: Uuid::new_v4(),
+                host_id: Uuid::new_v4(),
+                host_name: name.to_string(),
+                host_disabled,
+                service_disabled,
+                host_acknowledged: false,
+                service_acknowledged: false,
+                last_check: chrono::Utc::now(),
+                next_check: chrono::Utc::now(),
+                status,
+            };
+        let checks = [
+            make_check("alpha", false, false, ServiceStatus::Ok),
+            make_check("bravo", true, false, ServiceStatus::Ok),
+            make_check("charlie", false, false, ServiceStatus::Ok),
+            make_check("delta", false, true, ServiceStatus::Ok),
+            make_check("echo", false, false, ServiceStatus::Disabled),
+        ];
+
+        for descending in [false, true] {
+            let mut sorted = checks.to_vec();
+            sorted.sort_by(|a, b| a.service_name.cmp(&b.service_name));
+            if descending {
+                sorted.reverse();
+            }
+            sort_disabled_checks_last(&mut sorted);
+            let names: Vec<_> = sorted
+                .iter()
+                .map(|check| check.service_name.as_str())
+                .collect();
+            assert_eq!(
+                names,
+                if descending {
+                    ["charlie", "alpha", "echo", "delta", "bravo"]
+                } else {
+                    ["alpha", "charlie", "bravo", "delta", "echo"]
+                }
+            );
+        }
     }
 }
