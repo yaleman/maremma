@@ -65,7 +65,7 @@ pub(crate) async fn host(
         }
     };
 
-    let checks = FullServiceCheck::all_query()
+    let mut checks = FullServiceCheck::all_query()
         .filter(entities::service_check::Column::HostId.eq(host.id))
         .order_by(order_column, queries.ord.unwrap_or_default().into())
         .into_model::<FullServiceCheck>()
@@ -75,6 +75,7 @@ pub(crate) async fn host(
             error!("Failed to look up service checks for host={host_id} error={err:?}");
             MaremmaError::from(err)
         })?;
+    sort_disabled_checks_last(&mut checks);
 
     let csrf_scope = host_scope(host.id);
     let csrf_token = issue_csrf_token(&session, &csrf_scope).await?;
@@ -257,6 +258,7 @@ fn sort_host_list_items(
     if field != OrderFields::Status && matches!(ord, crate::web::views::prelude::Order::Desc) {
         hosts.reverse();
     }
+    hosts.sort_by_key(|item| item.host.disabled);
 }
 
 pub(crate) async fn delete_host(
@@ -547,6 +549,47 @@ mod tests {
 
         assert_eq!(hosts[0].host.hostname, "alpha.example.test");
         assert_eq!(hosts[1].host.hostname, "zulu.example.test");
+    }
+
+    #[test]
+    fn disabled_hosts_follow_enabled_hosts_in_both_directions() {
+        use super::*;
+
+        let mut hosts = [
+            ("alpha", false),
+            ("bravo", true),
+            ("charlie", false),
+            ("delta", true),
+        ]
+        .map(|(name, disabled)| HostListItem {
+            host: entities::host::Model {
+                disabled,
+                acknowledged: false,
+                id: Uuid::new_v4(),
+                name: name.to_string(),
+                hostname: name.to_string(),
+                check: crate::host::HostCheck::None,
+                config: serde_json::json!({}),
+            },
+            status: ServiceStatus::Critical,
+        });
+
+        for field in [OrderFields::Host, OrderFields::Status] {
+            for order in [
+                super::super::prelude::Order::Asc,
+                super::super::prelude::Order::Desc,
+            ] {
+                sort_host_list_items(&mut hosts, field, order);
+                let names: Vec<_> = hosts.iter().map(|item| item.host.name.as_str()).collect();
+                let expected = match (field, order) {
+                    (OrderFields::Status, _) | (_, super::super::prelude::Order::Asc) => {
+                        ["alpha", "charlie", "bravo", "delta"]
+                    }
+                    _ => ["charlie", "alpha", "delta", "bravo"],
+                };
+                assert_eq!(names, expected);
+            }
+        }
     }
 
     #[tokio::test]

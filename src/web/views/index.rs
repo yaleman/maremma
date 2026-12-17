@@ -80,6 +80,7 @@ pub(crate) async fn index(
             checks.reverse();
         }
     }
+    sort_disabled_checks_last(&mut checks);
 
     Ok(IndexTemplate {
         title: "".to_string(),
